@@ -1,0 +1,171 @@
+<!-- index.html -->
+<!-- Página inicial: categorias e, dentro de cada uma, os jogos com miniatura -->
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jogos</title>
+  <style>
+    :root { --bg: #0a0e14; --ink: #e8f0ff; --accent: #4de2c2; --accent2: #ff5d73; --accent3: #ffd166; --muted: #7b8ca5; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      background: radial-gradient(1200px 600px at 50% -20%, #131c2b 0%, var(--bg) 60%);
+      color: var(--ink);
+      font-family: ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace;
+      letter-spacing: 0.02em;
+      padding: 24px 16px;
+    }
+    h1 {
+      font-size: clamp(28px, 6vw, 44px);
+      font-weight: 800;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      background: linear-gradient(90deg, var(--accent), var(--accent3) 50%, var(--accent2));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    h1 a { color: inherit; text-decoration: none; }
+    main { width: 100%; max-width: 1180px; }
+    .grade { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; }
+    a.cartao {
+      display: flex;
+      flex-direction: column;
+      width: 275px;
+      max-width: 100%;
+      overflow: hidden;
+      border-radius: 14px;
+      text-decoration: none;
+      color: var(--ink);
+      background: rgba(255,255,255,0.03);
+      box-shadow: 0 0 0 1px rgba(255,255,255,0.07), 0 20px 40px rgba(0,0,0,0.4);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    a.cartao:hover, a.cartao:focus-visible {
+      transform: translateY(-3px);
+      box-shadow: 0 0 0 2px rgba(255,255,255,0.25), 0 24px 50px rgba(0,0,0,0.5);
+      outline: none;
+    }
+    a.jogo { width: 280px; }
+    img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .capa { height: auto; aspect-ratio: 16 / 10; background: #05070b; }
+
+    /* miniaturas que representam a categoria */
+    .mosaico { display: grid; gap: 3px; aspect-ratio: 16 / 10; overflow: hidden; background: #05070b; }
+    .mosaico img { min-width: 0; min-height: 0; }
+    .mosaico.n1 { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+    .mosaico.n2 { grid-template: repeat(2, minmax(0, 1fr)) / minmax(0, 1fr); }
+    .mosaico.n3 { grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
+    .mosaico.n3 img:first-child { grid-column: 1 / -1; }
+
+    .texto { display: flex; flex-direction: column; gap: 8px; padding: 16px 18px 18px; flex: 1; }
+    .titulo { font-size: 19px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; }
+    .desc { font-size: 13px; color: var(--muted); line-height: 1.6; }
+    .qtd { margin-top: auto; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; }
+    .cartao .titulo, .qtd, .secao h2 { color: var(--cor); }
+
+    .topo { position: relative; display: flex; justify-content: center; align-items: center; min-height: 40px; margin-bottom: 20px; }
+    .topo h2 { font-size: 22px; letter-spacing: 0.2em; text-transform: uppercase; text-align: center; }
+    .voltar {
+      position: absolute;
+      left: 0;
+      padding: 10px 14px;
+      border-radius: 10px;
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 13px;
+      background: rgba(255,255,255,0.06);
+    }
+    .voltar:hover { background: rgba(255,255,255,0.12); }
+
+    @media (max-width: 640px) {
+      body { justify-content: flex-start; gap: 20px; }
+      a.cartao { width: 100%; max-width: 420px; }
+      .topo { flex-direction: column; gap: 12px; }
+      .voltar { position: static; align-self: flex-start; }
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <h1><a href="#">Jogos</a></h1>
+  <main></main>
+
+  <script>
+    // Para adicionar um jogo: crie a pasta dele (com index.html), ponha a miniatura
+    // 800x500 em capas/<pasta>.jpg e acrescente uma linha em JOGOS.
+    var CATEGORIAS = [
+      { id: "cartas", nome: "Cartas", cor: "#7be0a0" },
+      { id: "arcade", nome: "Arcade", cor: "#ffd166" },
+      { id: "acao", nome: "Ação e simulação", cor: "#ff5d73" },
+      { id: "tabuleiro", nome: "Estratégia e tabuleiro", cor: "#8fb3ff" },
+      { id: "puzzle", nome: "Quebra-cabeça", cor: "#4de2c2" },
+    ];
+    var JOGOS = [
+      { pasta: "tetris", categoria: "arcade", nome: "Tetris", cor: "#35dcf5",
+        desc: "Encaixe as peças e limpe as linhas: próximas peças, guardar peça, combos e recorde. Teclado ou toque no celular e tablet." },
+      { pasta: "baloes", categoria: "tabuleiro", nome: "Estoura Balões", cor: "#ff5d4a",
+        desc: "Defesa com torres: 7 tipos com melhorias, 3 mapas, 40 rodadas e modo livre. Mouse ou toque no celular e tablet." },
+      { pasta: "caixas-e-bolinhas", categoria: "puzzle", nome: "Caixas e Bolinhas", cor: "#4de2c2",
+        desc: "Toque nas caixas para levá-las às vagas e encha cada uma com bolinhas da mesma cor. Mouse ou toque." },
+    ];
+
+    function el(tag, attrs, filhos) {
+      var e = document.createElement(tag);
+      for (var k in attrs) e.setAttribute(k, attrs[k]);
+      e.append.apply(e, filhos || []);
+      return e;
+    }
+    function capa(j, classe) {
+      return el("img", { class: classe, src: "capas/" + j.pasta + ".jpg", alt: "Tela do jogo " + j.nome, width: 800, height: 500 });
+    }
+
+    var main = document.querySelector("main");
+    var menu = el("nav", { class: "grade", "aria-label": "Categorias" });
+    main.append(menu);
+    // categoria sem jogo não aparece
+    CATEGORIAS.forEach(function (c) {
+      var jogos = JOGOS.filter(function (j) { return j.categoria === c.id; });
+      if (!jogos.length) return;
+      var fotos = jogos.slice(0, 3);
+      menu.append(el("a", { class: "cartao", href: "#" + c.id, style: "--cor:" + c.cor }, [
+        el("span", { class: "mosaico n" + fotos.length }, fotos.map(function (j) { return capa(j, ""); })),
+        el("span", { class: "texto" }, [
+          el("span", { class: "titulo" }, [c.nome]),
+          el("span", { class: "desc" }, [jogos.map(function (j) { return j.nome; }).join(", ")]),
+          el("span", { class: "qtd" }, [jogos.length + (jogos.length > 1 ? " jogos" : " jogo")]),
+        ]),
+      ]));
+      main.append(el("section", { class: "secao", "data-cat": c.id, style: "--cor:" + c.cor }, [
+        el("div", { class: "topo" }, [el("a", { class: "voltar", href: "#" }, ["← Categorias"]), el("h2", {}, [c.nome])]),
+        el("div", { class: "grade" }, jogos.map(function (j) {
+          return el("a", { class: "cartao jogo", href: j.pasta + "/index.html", style: "--cor:" + j.cor }, [
+            capa(j, "capa"),
+            el("span", { class: "texto" }, [el("span", { class: "titulo" }, [j.nome]), el("span", { class: "desc" }, [j.desc])]),
+          ]);
+        })),
+      ]));
+    });
+
+    // a categoria aberta fica no endereço (#puzzle), então o "voltar" do navegador funciona
+    function mostrar() {
+      var cat = location.hash.slice(1), abriu = false;
+      document.querySelectorAll(".secao").forEach(function (s) {
+        s.hidden = s.dataset.cat !== cat;
+        abriu = abriu || !s.hidden;
+      });
+      menu.hidden = abriu;
+      scrollTo(0, 0);
+    }
+    addEventListener("hashchange", mostrar);
+    mostrar();
+  </script>
+</body>
+</html>

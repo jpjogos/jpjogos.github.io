@@ -1,0 +1,321 @@
+<!-- Arquivo: caixas-e-bolinhas.html -->
+<!-- Descricao: jogo de quebra-cabeca com caixas com setas e bolinhas coloridas (HTML, CSS e JavaScript em um unico arquivo) -->
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caixas e Bolinhas</title>
+<meta name="claude:search" content="Jogo de quebra-cabeça em que se toca em caixas com setas para levá-las até as vagas e enchê-las com bolinhas da mesma cor. Tem fases, caixas misteriosas e ajudas. Visual simples e colorido, para tela de toque ou mouse.">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#c9cbdc;font-family:system-ui,sans-serif;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+body{display:flex;flex-direction:column;align-items:center}
+#area{flex:1;min-height:0;width:100%;display:flex;justify-content:center;align-items:center}
+canvas{display:block}
+#barra{display:flex;gap:8px;padding:8px}
+button{font:700 14px system-ui,sans-serif;color:#fff;background:#2f7fe0;border:0;border-bottom:4px solid #1d5aa8;border-radius:12px;padding:10px 12px;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+#aviso{position:fixed;inset:0;background:#0009;display:none;flex-direction:column;gap:12px;align-items:center;justify-content:center;color:#fff;font-size:24px;font-weight:700;text-align:center}
+</style>
+</head>
+<body>
+<div id="area"><canvas id="tela"></canvas></div>
+<div id="barra">
+  <button id="bVaga"></button>
+  <button id="bOrg"></button>
+  <button id="bMix"></button>
+  <button id="bRe">Reiniciar</button>
+</div>
+<div id="aviso"><div id="msg"></div><button id="ok"></button><button id="ajuda">Usar uma ajuda</button></div>
+<script>
+const W = 400, H = 780, COLS = 8, ROWS = 10, C = 40, GX = 40, GY = 372;
+const NA = 16, CX = 200, CY = 221, RAIO = 44; // area de espera circular
+const GIRO = 1.6, ENTRADA = Math.PI, SAIDA = Math.PI / 2; // entra pela esquerda, sai por baixo
+const CORES = ['#e8453c','#2f8cf0','#35b44a','#ec4bc4','#f28c22','#8b4be0','#22bfc9','#e6c21f'];
+const DIRS = [[0,-1],[1,0],[0,1],[-1,0]];
+const tela = document.getElementById('tela'), g = tela.getContext('2d');
+const $ = id => document.getElementById(id);
+let anel, giro = 0, nivel = 1, caixas, fila, vagas, extras, orgs, mixes, voando, fim, ignorar, escala = 1;
+try { nivel = Math.max(1, parseInt(localStorage.getItem('caixas-nivel')) || 1); } catch (e) {}
+
+const rnd = n => Math.floor(Math.random() * n);
+function embaralha(a) { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+function celulas(b) {
+  const horiz = b.d % 2 === 1, r = [];
+  for (let i = 0; i < b.len; i++) r.push([b.x + (horiz ? i : 0), b.y + (horiz ? 0 : i)]);
+  return r;
+}
+function caminho(b) {
+  const [dx, dy] = DIRS[b.d], r = [];
+  let x = b.d === 1 ? b.x + b.len - 1 : b.x;
+  let y = b.d === 2 ? b.y + b.len - 1 : b.y;
+  for (x += dx, y += dy; x >= 0 && y >= 0 && x < COLS && y < ROWS; x += dx, y += dy) r.push(x + ',' + y);
+  return r;
+}
+
+// Cada caixa nova tem a saida livre das anteriores, entao a ordem inversa sempre resolve.
+function gerar() {
+  const total = Math.min(10 + nivel * 2, 26), ncores = Math.min(3 + Math.floor(nivel / 2), CORES.length);
+  const ocup = new Set();
+  caixas = [];
+  while (caixas.length < total) {
+    let melhor = null, nota = -1;
+    for (let t = 0, achou = 0; t < 1500 && achou < 30; t++) {
+      const b = { len: Math.random() < .35 ? 3 : 2, d: rnd(4) };
+      b.x = rnd(COLS - (b.d % 2 ? b.len - 1 : 0));
+      b.y = rnd(ROWS - (b.d % 2 ? 0 : b.len - 1));
+      const cs = celulas(b).map(p => p.join());
+      if (cs.some(k => ocup.has(k)) || caminho(b).some(k => ocup.has(k))) continue;
+      achou++;
+      const n = caixas.filter(o => caminho(o).some(k => cs.includes(k))).length + Math.random();
+      if (n > nota) { nota = n; melhor = b; }
+    }
+    if (!melhor) break;
+    celulas(melhor).forEach(p => ocup.add(p.join()));
+    Object.assign(melhor, { cor: rnd(ncores), cap: melhor.len * 2, cheio: 0, estado: 'grade', t: 0, treme: 0,
+      oculta: nivel >= 3 && Math.random() < .18 });
+    caixas.push(melhor);
+  }
+  const sol = caixas.slice().reverse(), abertas = [], k = nivel < 3 ? 3 : 4;
+  fila = [];
+  while (sol.length || abertas.length) {
+    while (abertas.length < k && sol.length) { const b = sol.shift(); abertas.push({ cor: b.cor, resta: b.cap }); }
+    const i = rnd(abertas.length), a = abertas[i], n = Math.min(a.resta, 2 + rnd(3));
+    for (let j = 0; j < n; j++) fila.push(a.cor);
+    if (!(a.resta -= n)) abertas.splice(i, 1);
+  }
+}
+
+function novaFase() {
+  gerar();
+  vagas = [null, null, null, null];
+  anel = Array(NA).fill(null);
+  extras = 3; orgs = 1; mixes = 2; voando = []; fim = false; ignorar = false; desloc = 0;
+  $('aviso').style.display = 'none';
+  revelar(); botoes();
+}
+function botoes() {
+  $('bVaga').textContent = '+ Vaga (' + extras + ')';
+  $('bOrg').textContent = 'Organizar (' + orgs + ')';
+  $('bMix').textContent = 'Misturar (' + mixes + ')';
+  $('bVaga').disabled = !extras; $('bOrg').disabled = !orgs; $('bMix').disabled = !mixes;
+}
+
+function ocupadas(menos) {
+  const s = new Set();
+  caixas.forEach(b => { if (b !== menos && b.estado === 'grade') celulas(b).forEach(p => s.add(p.join())); });
+  return s;
+}
+function livre(b) { const s = ocupadas(b); return !caminho(b).some(k => s.has(k)); }
+function revelar() { caixas.forEach(b => { if (b.oculta && b.estado === 'grade' && livre(b)) b.oculta = false; }); }
+
+const posGrade = b => ({ x: GX + b.x * C, y: GY + b.y * C, w: (b.d % 2 ? b.len : 1) * C, h: (b.d % 2 ? 1 : b.len) * C });
+function posVaga(i) {
+  const passo = W / vagas.length, w = Math.min(46, passo - 6);
+  return { x: i * passo + (passo - w) / 2, y: 282, w: w, h: 70 };
+}
+// Caracol: a primeira bolinha encosta no circulo de espera e a fila se enrola para dentro.
+const TRILHA = [[140,221],[26,221],[26,150],[374,150],[374,46],[26,46],[26,130],[354,130],[354,66],[46,66],[46,110],[334,110],[334,90],[66,90]];
+const PASSO = 17;
+let desloc = 0;
+function posBola(i) {
+  let s = i * PASSO;
+  for (let k = 1; k < TRILHA.length; k++) {
+    const [ax, ay] = TRILHA[k - 1], [bx, by] = TRILHA[k], n = Math.abs(bx - ax) + Math.abs(by - ay);
+    if (s <= n) return { x: ax + (bx - ax) * s / n, y: ay + (by - ay) * s / n };
+    s -= n;
+  }
+  return null;
+}
+
+const posAnel = i => {
+  const a = giro + i * 2 * Math.PI / NA;
+  return { x: CX + Math.cos(a) * RAIO, y: CY + Math.sin(a) * RAIO };
+};
+function lancar(b, cor, de) {
+  const p = posVaga(b.vaga);
+  voando.push({ caixa: b, cor: cor, t: 0, de: de, ate: { x: p.x + p.w / 2, y: p.y + p.h / 2 } });
+  b.cheio++;
+}
+
+function tocar(px, py) {
+  if (fim) return;
+  const b = caixas.find(c => { if (c.estado !== 'grade') return false; const p = posGrade(c); return px >= p.x && px < p.x + p.w && py >= p.y && py < p.y + p.h; });
+  if (!b) return;
+  const i = vagas.indexOf(null);
+  if (!livre(b) || i < 0) { b.treme = 1; return; }
+  vagas[i] = b; b.vaga = i; b.oculta = false; b.estado = 'saindo'; b.t = 0; ignorar = false;
+  const p = posGrade(b);
+  b.ini = p;
+  const dist = [p.y + p.h - GY, GX + COLS * C - p.x, GY + ROWS * C - p.y, p.x + p.w - GX][b.d];
+  b.fora = { x: p.x + DIRS[b.d][0] * dist, y: p.y + DIRS[b.d][1] * dist, w: p.w, h: p.h };
+  revelar();
+}
+
+const mistura = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, w: a.w + (b.w - a.w) * t, h: a.h + (b.h - a.h) * t });
+
+function atualizar(dt) {
+  caixas.forEach(b => {
+    b.treme = Math.max(0, b.treme - dt * 3);
+    if (b.estado === 'saindo' && (b.t += dt * 4) >= 1) { b.estado = 'voando'; b.t = 0; }
+    else if (b.estado === 'voando' && (b.t += dt * 4) >= 1) b.estado = 'vaga';
+    if (b.estado === 'vaga' && b.cheio === b.cap && !voando.some(v => v.caixa === b)) { b.estado = 'fora'; vagas[b.vaga] = null; }
+  });
+  desloc = Math.max(0, desloc - dt * 14);
+  voando.forEach(v => v.t += dt * 5);
+  voando = voando.filter(v => v.t < 1);
+  const antesGiro = giro;
+  giro += dt * GIRO;
+  anel.forEach(o => { if (o) o.t = Math.min(1, o.t + dt * 8); });
+  if (fim) return;
+  // A posicao i do circulo acabou de passar pelo ponto indicado?
+  const passou = (i, ponto) => {
+    const volta = g0 => Math.floor((g0 + i * 2 * Math.PI / NA - ponto) / (2 * Math.PI));
+    return volta(giro) > volta(antesGiro);
+  };
+  const quer = cor => vagas.find(b => b && b.estado === 'vaga' && b.cheio < b.cap && b.cor === cor);
+  for (let i = 0; i < NA; i++) {
+    const o = anel[i];
+    if (o && o.t >= 1 && passou(i, SAIDA)) {
+      const b = quer(o.cor);
+      if (b) { lancar(b, o.cor, { x: CX, y: CY + RAIO }); anel[i] = null; ignorar = false; }
+    }
+    if (!anel[i] && fila.length && passou(i, ENTRADA)) {
+      anel[i] = { cor: fila.shift(), t: 0 }; desloc = Math.min(desloc + 1, 3);
+    }
+  }
+  const achou = anel.some(o => o && quer(o.cor));
+  const vazio = anel.indexOf(null);
+  const parado = !voando.length && anel.every(o => !o || o.t >= 1) &&
+    caixas.every(b => b.estado === 'grade' || b.estado === 'vaga' || b.estado === 'fora');
+  if (!parado || achou || (vazio >= 0 && fila.length)) return;
+  if (!fila.length && anel.every(o => !o)) avisar('Fase ' + nivel + ' concluída!', 'Próxima fase', true);
+  else if (!ignorar && vagas.every(b => b && b.cheio < b.cap)) avisar('As vagas lotaram!', 'Tentar de novo', false);
+}
+function avisar(texto, botao, venceu) {
+  fim = true;
+  $('msg').textContent = texto; $('ok').textContent = botao;
+  $('ajuda').style.display = !venceu && (extras || orgs) ? '' : 'none';
+  $('aviso').style.display = 'flex';
+  $('ok').onclick = () => {
+    if (venceu) { nivel++; try { localStorage.setItem('caixas-nivel', nivel); } catch (e) {} }
+    novaFase();
+  };
+}
+
+function ret(x, y, w, h, r, cor) {
+  g.fillStyle = cor; g.beginPath();
+  g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.fill();
+}
+function bola(x, y, r, cor) {
+  g.fillStyle = cor; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  g.fillStyle = '#fff7'; g.beginPath(); g.arc(x - r * .3, y - r * .35, r * .3, 0, 7); g.fill();
+}
+function texto(t, x, y, tam) {
+  g.font = '700 ' + tam + 'px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 3; g.strokeStyle = '#0006'; g.strokeText(t, x, y); g.fillStyle = '#fff'; g.fillText(t, x, y);
+}
+function caixa(b, p, seta) {
+  const x = p.x + 2, y = p.y + 2, w = p.w - 4, h = p.h - 4, cor = b.oculta ? '#2b2b33' : CORES[b.cor];
+  ret(x, y, w, h, 7, cor);
+  ret(x, y + h - 6, w, 6, 3, '#0004');
+  ret(x + 4, y + 4, w - 8, h - 12, 4, '#ffffff22');
+  if (b.oculta) { texto('?', x + w / 2, y + h / 2, 22); return; }
+  if (!seta) return;
+  g.save(); g.translate(x + w / 2, y + h / 2 - 2); g.rotate(b.d * Math.PI / 2);
+  g.fillStyle = '#fff'; g.beginPath();
+  [[0,-15],[10,-3],[4,-3],[4,14],[-4,14],[-4,-3],[-10,-3]].forEach(([a, c], i) => i ? g.lineTo(a, c) : g.moveTo(a, c));
+  g.fill(); g.restore();
+}
+
+function desenhar() {
+  g.clearRect(0, 0, W, H);
+  texto('Fase ' + nivel, W / 2, 16, 20);
+  ret(14, 34, 372, 130, 14, '#8e91a8');
+  g.strokeStyle = '#6f7289'; g.lineWidth = 18; g.lineCap = g.lineJoin = 'round';
+  g.beginPath(); TRILHA.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.lineTo(66, 90); g.stroke();
+  g.beginPath(); g.moveTo(TRILHA[0][0], CY); g.lineTo(CX - RAIO, CY); g.stroke();
+  g.lineWidth = 22; g.beginPath(); g.arc(CX, CY, RAIO, 0, 7); g.stroke();
+  texto('espera', CX, CY, 13);
+  g.lineWidth = 20; g.beginPath(); g.moveTo(CX, CY + RAIO); g.lineTo(CX, 280); g.stroke();
+  g.fillStyle = '#fff'; g.beginPath(); g.moveTo(CX - 6, 271); g.lineTo(CX + 6, 271); g.lineTo(CX, 278); g.fill();
+  for (let i = fila.length - 1; i >= 0; i--) { const p = posBola(i + desloc); if (p) bola(p.x, p.y, 8, CORES[fila[i]]); }
+  texto(fila.length + anel.filter(o => o).length + ' bolinhas', W - 55, 16, 13);
+  anel.forEach((o, i) => {
+    if (!o) return;
+    const p = posAnel(i), ini = posBola(0);
+    bola(ini.x + (p.x - ini.x) * o.t, ini.y + (p.y - ini.y) * o.t, 8, CORES[o.cor]);
+  });
+  ret(0, 278, W, 80, 0, '#5d6072');
+  vagas.forEach((b, i) => {
+    const p = posVaga(i);
+    ret(p.x, p.y, p.w, p.h, 8, '#454756');
+    if (b && b.estado === 'vaga') { caixa(b, p, false); texto(b.cap - b.cheio, p.x + p.w / 2, p.y + p.h / 2, 20); }
+  });
+  ret(GX - 6, GY - 6, COLS * C + 12, ROWS * C + 12, 14, '#dfe0ec');
+  caixas.forEach(b => {
+    if (b.estado === 'grade') {
+      const p = posGrade(b), s = Math.sin(b.treme * 25) * 4 * b.treme;
+      p.x += DIRS[b.d][0] * s; p.y += DIRS[b.d][1] * s;
+      caixa(b, p, true);
+    }
+  });
+  caixas.forEach(b => {
+    if (b.estado === 'saindo') caixa(b, mistura(b.ini, b.fora, b.t), true);
+    if (b.estado === 'voando') caixa(b, mistura(b.fora, posVaga(b.vaga), b.t), false);
+  });
+  voando.forEach(v => bola(v.de.x + (v.ate.x - v.de.x) * v.t, v.de.y + (v.ate.y - v.de.y) * v.t, 8, CORES[v.cor]));
+}
+
+function ajustar() {
+  const a = $('area');
+  escala = Math.min(a.clientWidth / W, a.clientHeight / H);
+  const d = window.devicePixelRatio || 1;
+  tela.style.width = W * escala + 'px'; tela.style.height = H * escala + 'px';
+  tela.width = W * escala * d; tela.height = H * escala * d;
+  g.setTransform(escala * d, 0, 0, escala * d, 0, 0);
+}
+tela.addEventListener('pointerdown', e => { const r = tela.getBoundingClientRect(); tocar((e.clientX - r.left) / escala, (e.clientY - r.top) / escala); });
+$('bVaga').onclick = () => { if (fim || !extras) return; extras--; vagas.push(null); ignorar = false; botoes(); };
+$('bOrg').onclick = () => {
+  if (fim || !orgs) return;
+  let usou = false;
+  vagas.forEach(b => {
+    if (!b || b.estado !== 'vaga') return;
+    while (b.cheio < b.cap) {
+      const i = anel.findIndex(o => o && o.cor === b.cor);
+      if (i >= 0) { lancar(b, b.cor, posAnel(i)); anel[i] = null; }
+      else {
+        const j = fila.indexOf(b.cor);
+        if (j < 0) break;
+        fila.splice(j, 1); lancar(b, b.cor, posBola(j) || posBola(0));
+      }
+      usou = true;
+    }
+  });
+  if (!usou) return;
+  orgs--; ignorar = false; botoes();
+};
+$('bMix').onclick = () => {
+  if (fim || !mixes) return;
+  [2, 3].forEach(len => {
+    const l = caixas.filter(b => b.estado === 'grade' && b.len === len), c = embaralha(l.map(b => b.cor));
+    l.forEach((b, i) => b.cor = c[i]);
+  });
+  mixes--; botoes();
+};
+$('bRe').onclick = novaFase;
+$('ajuda').onclick = () => { fim = false; ignorar = true; $('aviso').style.display = 'none'; };
+window.addEventListener('resize', ajustar);
+
+let antes = performance.now();
+function quadro(agora) {
+  const dt = Math.min((agora - antes) / 1000, .05); antes = agora;
+  atualizar(dt); desenhar(); requestAnimationFrame(quadro);
+}
+novaFase(); ajustar(); requestAnimationFrame(quadro);
+</script>
+</body>
+</html>
