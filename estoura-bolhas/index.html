@@ -6,13 +6,13 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Estoura Bolhas</title>
 <meta name="claude:search" content="Jogo estilo bubble shooter: mire e atire bolhas de cores para formar grupos de tres ou mais e estoura-las. Grupos sem apoio caem. A cada tiros, novas fileiras descem. Para mouse ou toque, com placar e niveis.">
 <style>
-html,body{margin:0;height:100%;overflow:hidden;background:#0a0e14;font-family:system-ui,sans-serif;touch-action:manipulation;user-select:none;-webkit-user-select:none}
-body{display:flex;align-items:center;justify-content:center}
-canvas{display:block;border-radius:8px;box-shadow:0 20px 60px #0008}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#0a0e14;font-family:system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+body{display:flex;align-items:center;justify-content:center;height:100vh;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+canvas{display:block;touch-action:none;border-radius:8px;box-shadow:0 20px 60px #0008}
 </style>
 </head>
 <body>
@@ -23,7 +23,8 @@ const W = 480, H = 640;          // tamanho logico da tela
 const R = 24;                    // raio da bolha
 const COLS = 10;                 // colunas na fileira par (a impar tem COLS-1, deslocada)
 const ROWH = R * Math.sqrt(3);   // altura da fileira no hexagono
-const TOPO = 8;                  // margem do teto
+const HUD = 46;                   // faixa preta no topo para o placar (fora da area das bolhas)
+const TOPO = HUD;                 // teto onde as bolhas grudam, comecou abaixo do HUD
 const LINHA_FINAL = H - 150;     // abaixo disso, fim de jogo
 const TIRO_Y = H - 76;           // posicao do lancar
 const VEL = 15;                  // velocidade do tiro por passo
@@ -299,8 +300,8 @@ function desenhar() {
   fundo.addColorStop(0, '#131c2b'); fundo.addColorStop(1, '#0a0e14');
   g.fillStyle = fundo; g.fillRect(0, 0, W, H);
 
-  // teto
-  g.fillStyle = '#1d2839'; g.fillRect(0, 0, W, TOPO + 2);
+  // teto (logo abaixo da faixa do HUD)
+  g.fillStyle = '#1d2839'; g.fillRect(0, TOPO - 4, W, 4);
 
   // linha final
   g.save();
@@ -345,15 +346,15 @@ function desenhar() {
     bolha(W / 2 + R * 2.6, TIRO_Y + 14, proxima, 0.85); // proxima (menor)
   }
 
-  // HUD
-  g.fillStyle = '#e8f0ff'; g.font = '700 18px system-ui,sans-serif';
+  // HUD (na faixa preta do topo, fora da area das bolhas)
+  g.fillStyle = '#e8f0ff'; g.font = '700 17px system-ui,sans-serif';
   g.textAlign = 'left';
-  g.fillText('Pontos: ' + pontos, 12, 34);
+  g.fillText('Pontos: ' + pontos, 12, 21);
   g.textAlign = 'right';
-  g.fillText('Nível ' + nivel, W - 12, 34);
-  g.font = '600 13px system-ui,sans-serif';
+  g.fillText('Nível ' + nivel, W - 12, 21);
+  g.font = '600 12px system-ui,sans-serif';
   g.fillStyle = '#7b8ca5';
-  g.fillText('Nova fileira em ' + (TIROS_POR_FILEIRA - tirosFeitos) + ' tiro(s)', W - 12, 54);
+  g.fillText('Nova fileira em ' + (TIROS_POR_FILEIRA - tirosFeitos) + ' tiro(s)', W - 12, 39);
 
   // mensagem
   if (mensagemT > 0) {
@@ -408,17 +409,32 @@ function ponteiro(e) {
   mira.x = (e.clientX - rect.left) * W / rect.width;
   mira.y = (e.clientY - rect.top) * H / rect.height;
 }
+// segurar = mirar; soltar = disparar
+let pressionando = false;
 tela.addEventListener('pointermove', ponteiro);
-tela.addEventListener('pointerdown', e => { ponteiro(e); if (!fim) atirar(); });
+tela.addEventListener('pointerdown', e => { ponteiro(e); pressionando = true; });
+tela.addEventListener('pointerup', e => {
+  ponteiro(e);
+  if (!pressionando) return;
+  pressionando = false;
+  if (fim) { nivel = 1; pontos = 0; iniciarNivel(1); } // reiniciar
+  else atirar();
+});
+tela.addEventListener('pointercancel', () => { pressionando = false; });
 
 // ---------- tela ----------
 function redimensionar() {
-  const escala = Math.min(innerWidth / W, innerHeight / H) * 0.97;
+  // usa visualViewport quando existe (celular com barra de endereço dinâmica)
+  const vw = window.visualViewport ? visualViewport.width : innerWidth;
+  const vh = window.visualViewport ? visualViewport.height : innerHeight;
+  const escala = Math.min(vw / W, vh / H) * 0.98;
   tela.width = W; tela.height = H;
-  tela.style.width = (W * escala) + 'px';
-  tela.style.height = (H * escala) + 'px';
+  tela.style.width = Math.floor(W * escala) + 'px';
+  tela.style.height = Math.floor(H * escala) + 'px';
 }
 addEventListener('resize', redimensionar);
+addEventListener('orientationchange', () => setTimeout(redimensionar, 150));
+if (window.visualViewport) visualViewport.addEventListener('resize', redimensionar);
 redimensionar();
 iniciarNivel(1);
 loop();
